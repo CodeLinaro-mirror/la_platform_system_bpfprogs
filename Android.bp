@@ -116,3 +116,22 @@ libbpf_prog {
         },
     },
 }
+
+libbpf_prog {
+    name: "wakeupsourcesIter.bpf",
+    relative_install_path: "wakeupsources",
+    srcs: ["wakeupsourcesIter.c"],
+    header_libs: [
+        "android_bpf_defs",
+        "vmlinux_h_6_12",
+        "bpf_prog_headers",
+    ],
+    cflags: [
+        "-DUSE_VMLINUX",
+    ],
+    arch: {
+        riscv64: {
+            enabled: false,
+        },
+    },
+}

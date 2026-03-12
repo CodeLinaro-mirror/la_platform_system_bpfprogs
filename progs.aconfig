@@ -21,3 +21,10 @@ flag {
     description: "Load lock contention BPF programs during boot"
     bug: "442017923"
 }
+
+flag {
+    name: "use_bpf_wakeup_sources"
+    namespace: "kernel_memory_management"
+    description: "Gates loading and using BPF wakeup sources iterator instead of sysfs"
+    bug: "206136100"
+}
