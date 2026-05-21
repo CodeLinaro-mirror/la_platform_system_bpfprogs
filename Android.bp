@@ -27,6 +27,11 @@ license {
     license_text: ["LICENSE"],
 }
 
+cc_library_headers {
+    name: "bpf_prog_headers",
+    export_include_dirs: ["include"],
+}
+
 libbpf_prog {
     name: "timeInState.bpf",
     srcs: ["timeInState.c"],
