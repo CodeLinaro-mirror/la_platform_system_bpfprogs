@@ -59,12 +59,14 @@ typedef unsigned long long u64;
 #define FREQ_STRIDE 32
 #define CLUSTER_STRIDE (FREQ_STRIDE * FREQ_STRIDE)
 #define MAX_PROCESSES_TRACKED 4096
+#define MAX_PROCESSES_CACHE 4
 
 // Bitwise masks
 #define CPUS_MASK (MAX_CPUS - 1)
 #define POLICY_MASK (MAX_POLICIES - 1)
 #define LUT_IDX_MASK (TOTAL_LUT_ENTRIES - 1)
 #define FREQ_MASK (FREQ_STRIDE - 1)
+#define PROCESSES_CACHE_MASK (MAX_PROCESSES_CACHE - 1)
 
 #define MAX_FREQS_PER_POLICY 32
 #define MAX_POLICY_IDS 10
@@ -91,10 +93,12 @@ struct global_soc_state {
 static_assert((MAX_CPUS & (MAX_CPUS - 1)) == 0, "MAX_CPUS must be a power of 2");
 static_assert((MAX_POLICIES & (MAX_POLICIES - 1)) == 0, "MAX_POLICIES must be a power of 2");
 static_assert((TOTAL_LUT_ENTRIES & (TOTAL_LUT_ENTRIES - 1)) == 0,
-              "TOTAL_LUT_ENTRIES must be a power of 2");
+                "TOTAL_LUT_ENTRIES must be a power of 2");
 static_assert((FREQ_STRIDE & (FREQ_STRIDE - 1)) == 0, "FREQ_STRIDE must be a power of 2");
 static_assert((MAX_PROCESSES_TRACKED & (MAX_PROCESSES_TRACKED - 1)) == 0,
-              "MAX_PROCESSES_TRACKED must be a power of 2");
+                "MAX_PROCESSES_TRACKED must be a power of 2");
+static_assert((MAX_PROCESSES_CACHE & (MAX_PROCESSES_CACHE - 1)) == 0,
+                "MAX_PROCESSES_CACHE must be a power of 2");
 #else
 _Static_assert((MAX_CPUS & (MAX_CPUS - 1)) == 0, "MAX_CPUS must be a power of 2");
 _Static_assert((MAX_POLICIES & (MAX_POLICIES - 1)) == 0, "MAX_POLICIES must be a power of 2");
@@ -102,5 +106,7 @@ _Static_assert((TOTAL_LUT_ENTRIES & (TOTAL_LUT_ENTRIES - 1)) == 0,
                "TOTAL_LUT_ENTRIES must be a power of 2");
 _Static_assert((FREQ_STRIDE & (FREQ_STRIDE - 1)) == 0, "FREQ_STRIDE must be a power of 2");
 _Static_assert((MAX_PROCESSES_TRACKED & (MAX_PROCESSES_TRACKED - 1)) == 0,
-               "MAX_PROCESSES_TRACKED must be a power of 2");
+                "MAX_PROCESSES_TRACKED must be a power of 2");
+_Static_assert((MAX_PROCESSES_CACHE & (MAX_PROCESSES_CACHE - 1)) == 0,
+                "MAX_PROCESSES_CACHE must be a power of 2");
 #endif
