@@ -72,6 +72,7 @@ struct cache_entry {
 };
 
 struct processes_cache {
+    struct cache_entry swapper;
     struct cache_entry entries[MAX_PROCESSES_CACHE];
     u32 idx;
 };
@@ -126,7 +127,21 @@ __attribute__((noinline)) int bill_process(u32 tgid, u64 energy, u64 duration) {
         return 0;
     }
 
-    #pragma clang loop unroll(full)
+    if (tgid == 0) {
+        cache->swapper.energy += energy;
+        cache->swapper.duration += duration;
+        cache->swapper.tgid = 0;
+
+        // Flush swapper values to map after 1s, since it will never be evicted
+        if (cache->swapper.duration >= 1000000000ULL) {
+            bill_process_heavy(0, cache->swapper.energy, cache->swapper.duration);
+            cache->swapper.energy = 0;
+            cache->swapper.duration = 0;
+        }
+        return 0;
+    }
+
+#pragma clang loop unroll(full)
     for (int i = 0; i < MAX_PROCESSES_CACHE; i++) {
         if (cache->entries[i].tgid == tgid) {
             cache->entries[i].energy += energy;
