@@ -52,21 +52,20 @@ DEFINE_BPF_PROG("syscall", AID_ROOT, AID_SYSTEM, iterate_wakeupsources)
                         goto exit;
                 }
 
-                struct wakeup_source *ws = bpf_core_cast(
-                        (void *)pos - bpf_core_field_offset(struct wakeup_source, entry),
-                        struct wakeup_source);
+                struct wakeup_source *ws = (struct wakeup_source *)(
+                        (void *)pos - bpf_core_field_offset(struct wakeup_source, entry));
 
                 s64 active_time = 0;
-                bool active = BPF_CORE_READ_BITFIELD(ws, active);
-                bool autosleep_enable = BPF_CORE_READ_BITFIELD(ws, autosleep_enabled);
-                s64 last_time = ws->last_time;
-                s64 max_time = ws->max_time;
-                s64 prevent_sleep_time = ws->prevent_sleep_time;
-                s64 total_time = ws->total_time;
+                bool active = BPF_CORE_READ_BITFIELD_PROBED(ws, active);
+                bool autosleep_enable = BPF_CORE_READ_BITFIELD_PROBED(ws, autosleep_enabled);
+                s64 last_time = BPF_CORE_READ(ws, last_time);
+                s64 max_time = BPF_CORE_READ(ws, max_time);
+                s64 prevent_sleep_time = BPF_CORE_READ(ws, prevent_sleep_time);
+                s64 total_time = BPF_CORE_READ(ws, total_time);
 
                 if (active) {
                         s64 curr_time = bpf_ktime_get_ns();
-                        s64 prevent_time = ws->start_prevent_time;
+                        s64 prevent_time = BPF_CORE_READ(ws, start_prevent_time);
 
                         if (curr_time > last_time)
                                 active_time = curr_time - last_time;
@@ -78,18 +77,19 @@ DEFINE_BPF_PROG("syscall", AID_ROOT, AID_SYSTEM, iterate_wakeupsources)
                                 prevent_sleep_time += curr_time - prevent_time;
                 }
 
-                e->active_count = ws->active_count;
+                e->active_count = BPF_CORE_READ(ws, active_count);
                 e->active_time_ns = active_time;
-                e->event_count = ws->event_count;
-                e->expire_count = ws->expire_count;
+                e->event_count = BPF_CORE_READ(ws, event_count);
+                e->expire_count = BPF_CORE_READ(ws, expire_count);
                 e->last_time_ns = last_time;
                 e->max_time_ns = max_time;
                 e->prevent_sleep_time_ns = prevent_sleep_time;
                 e->total_time_ns = total_time;
-                e->wakeup_count = ws->wakeup_count;
+                e->wakeup_count = BPF_CORE_READ(ws, wakeup_count);
 
+                const char *ws_name = BPF_CORE_READ(ws, name);
                 if (bpf_probe_read_kernel_str(
-                                e->name, WAKEUP_NAME_LEN, ws->name) < 0) {
+                                e->name, WAKEUP_NAME_LEN, ws_name) < 0) {
                         e->name[0] = '\0';
                 }
 
