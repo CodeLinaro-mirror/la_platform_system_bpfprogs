@@ -388,23 +388,28 @@ DEFINE_BPF_PROG("tp_btf/devfreq_frequency", AID_ROOT, AID_SYSTEM, btf_devfreq_fr
     void* df = (void*)args[0];
     u32 freq = (u32)args[1];
 
-    const char* name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.init_name);
-    if (!name_ptr) name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.kobj.name);
-    if (!name_ptr) return 0;
+    if (global_soc->dsu_devfreq_ptr == df || global_soc->dsu_devfreq_ptr == NULL) {
+        if (global_soc->dsu_devfreq_ptr == NULL) {
+            // Slow Path (Runs only on boot / first DSU event):
+            const char* name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.init_name);
+            if (!name_ptr) name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.kobj.name);
+            if (!name_ptr) return 0;
 
-    char devname[32];
-    bpf_probe_read_kernel_str(devname, sizeof(devname), name_ptr);
+            char devname[32];
+            bpf_probe_read_kernel_str(devname, sizeof(devname), name_ptr);
 
-    if (bpf_strnstr(devname, "dsu", sizeof(devname)) < 0) return 0;
+            if (bpf_strnstr(devname, "dsu", sizeof(devname)) < 0) return 0;
+        }
+        u32 dsu_idx = get_freq_idx_fast(DSU_POLICY, freq);
+        u64 now = bpf_ktime_get_ns();
+        bpf_spin_lock(&global_soc->lock);
+        global_soc->dsu_freq = freq;
+        global_soc->dsu_freq_idx = dsu_idx;
+        global_soc->dsu_devfreq_ptr = df;
+        bpf_spin_unlock(&global_soc->lock);
 
-    u32 dsu_idx = get_freq_idx_fast(DSU_POLICY, freq);
-    u64 now = bpf_ktime_get_ns();
-    bpf_spin_lock(&global_soc->lock);
-    global_soc->dsu_freq = freq;
-    global_soc->dsu_freq_idx = dsu_idx;
-    bpf_spin_unlock(&global_soc->lock);
-
-    update_rates_and_idxs_split(global_soc, now);
+        update_rates_and_idxs_split(global_soc, now);
+    }
 
     return 0;
 }

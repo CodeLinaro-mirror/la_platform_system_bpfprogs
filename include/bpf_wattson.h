@@ -79,6 +79,7 @@ struct global_soc_state {
     u32 dsu_freq;
     u8 cpu_to_policy[MAX_CPUS];
     u8 policy_active_cpus[MAX_CPUS];
+    void* dsu_devfreq_ptr;
     u32 policy_freqs[MAX_CPUS];
     u32 fmin_freqs[MAX_CPUS];
     u32 policy_freq_idxs[MAX_CPUS];
