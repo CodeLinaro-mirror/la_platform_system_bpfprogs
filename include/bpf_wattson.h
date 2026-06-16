@@ -44,8 +44,7 @@ typedef unsigned long long u64;
 
 // Hardware/Architecture
 #define MAX_CPUS 8
-#define MAX_POLICIES MAX_CPUS
-#define DSU_POLICY (MAX_CPUS + 1)
+#define MAX_POLICIES 4
 #define DSU_CSV_POLICY 255
 
 // Sentinel and states
@@ -69,7 +68,8 @@ typedef unsigned long long u64;
 #define PROCESSES_CACHE_MASK (MAX_PROCESSES_CACHE - 1)
 
 #define MAX_FREQS_PER_POLICY 32
-#define MAX_POLICY_IDS 10
+#define MAX_POLICY_IDS (MAX_POLICIES + 1)
+#define DSU_POLICY_IDX MAX_POLICIES
 
 struct process_key {
     u32 tgid;
@@ -85,11 +85,11 @@ struct global_soc_state {
     struct bpf_spin_lock lock;
     u32 dsu_freq;
     u8 cpu_to_policy[MAX_CPUS];
-    u8 policy_active_cpus[MAX_CPUS];
+    u8 policy_active_cpus[MAX_POLICIES];
     void* dsu_devfreq_ptr;
-    u32 policy_freqs[MAX_CPUS];
-    u32 fmin_freqs[MAX_CPUS];
-    u32 policy_freq_idxs[MAX_CPUS];
+    u32 policy_freqs[MAX_POLICIES];
+    u32 fmin_freqs[MAX_POLICIES];
+    u32 policy_freq_idxs[MAX_POLICIES];
     u32 dsu_freq_idx;
     u8 initialized;
 };

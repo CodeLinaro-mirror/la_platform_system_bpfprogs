@@ -206,7 +206,7 @@ static inline __always_inline u32 get_lut_idx(struct global_soc_snapshot* soc, u
     u32 dep_idx = 0;
 
     if (dep_source != NO_DEPENDENCY) {
-        if (dep_source == DSU_POLICY) {
+        if (dep_source == DSU_POLICY_IDX) {
             dep_idx = soc->dsu_freq_idx;
         } else {
             u32 safe_dep = (u32)dep_source & POLICY_MASK;
@@ -488,7 +488,7 @@ DEFINE_BPF_PROG("tp_btf/devfreq_frequency", AID_ROOT, AID_SYSTEM, btf_devfreq_fr
 
             if (contains_dsu(devname, sizeof(devname)) < 0) return 0;
         }
-        u32 dsu_idx = get_freq_idx_fast(DSU_POLICY, freq);
+        u32 dsu_idx = get_freq_idx_fast(DSU_POLICY_IDX, freq);
         u64 now = bpf_ktime_get_ns();
         bpf_spin_lock(&global_soc->lock);
         global_soc->dsu_freq = freq;
