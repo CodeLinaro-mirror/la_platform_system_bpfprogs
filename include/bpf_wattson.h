@@ -43,7 +43,7 @@ typedef unsigned long long u64;
 #endif
 
 // Hardware/Architecture
-#define MAX_CPUS 8
+#define MAX_CPUS 16
 #define MAX_POLICIES 4
 #define DSU_CSV_POLICY 255
 

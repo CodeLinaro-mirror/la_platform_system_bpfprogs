@@ -44,6 +44,7 @@ struct wattson_rodata_lut {
     u32 num_freqs[MAX_POLICY_IDS];
     u32 freqs_khz[MAX_POLICY_IDS][MAX_FREQS_PER_POLICY];
     u32 precomputed_base[MAX_POLICIES][MAX_FREQS_PER_POLICY];
+    u32 num_cpus_in_system;
 };
 
 struct cpu_state {
@@ -243,8 +244,9 @@ static inline __always_inline void update_rates_and_idxs_split(struct global_soc
     }
     bpf_spin_unlock(&global_soc->lock);
 
-#pragma clang loop unroll(full)
-    for (int i = 0; i < MAX_CPUS; i++) {
+    int num_cpus = (int)gWattsonLut.num_cpus_in_system;
+
+    for (int i = 0; i < MAX_CPUS && i < num_cpus; i++) {
         u32 policy = snap.cpu_to_policy[i] & CPUS_MASK;
         u32 lut_idx = 0;
 
