@@ -71,6 +71,11 @@ typedef unsigned long long u64;
 #define MAX_FREQS_PER_POLICY 32
 #define MAX_POLICY_IDS 10
 
+struct process_key {
+    u32 tgid;
+    u64 start_time;
+};
+
 struct process_attribution {
     u64 duration;
     u64 energy;

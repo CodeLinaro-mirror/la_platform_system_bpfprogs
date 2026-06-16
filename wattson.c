@@ -40,7 +40,9 @@ struct cpu_state {
     struct bpf_spin_lock lock;
     u32 current_power_rate_uw;
     u32 current_tgid;
+    u64 current_starttime;
     u32 last_non_idle_tgid;
+    u64 last_non_idle_starttime;
     u16 current_lut_idx;
     u8 idle_state;
     u8 switch_count;
@@ -69,6 +71,7 @@ struct cache_entry {
     u32 tgid;
     u64 energy;
     u64 duration;
+    u64 start_time;
 };
 
 struct processes_cache {
@@ -84,7 +87,7 @@ DEFINE_BPF_MAP_GRW(processes_cache_map, PERCPU_ARRAY, uint32_t, struct processes
         AID_SYSTEM)
 DEFINE_BPF_MAP_GRW(global_soc_map, ARRAY, uint32_t, struct global_soc_state, 1, AID_SYSTEM)
 DEFINE_BPF_MAP_GRW(cpu_state_map, ARRAY, uint32_t, struct cpu_state, MAX_CPUS, AID_SYSTEM)
-DEFINE_BPF_MAP_GRW(process_attribution_map, LRU_PERCPU_HASH, uint32_t, struct process_attribution,
+DEFINE_BPF_MAP_GRW(process_attribution_map, LRU_PERCPU_HASH, struct process_key, struct process_attribution,
                    MAX_PROCESSES_TRACKED, AID_SYSTEM)
 
 static inline __always_inline void update_local_cpu_state(struct cpu_state* target_cpu, u64 now) {
@@ -108,22 +111,23 @@ static inline __always_inline void update_local_cpu_state(struct cpu_state* targ
     target_cpu->last_update_ts = now;
 }
 
-static inline __always_inline void bill_process_heavy(u32 tgid, u64 energy, u64 duration) {
-    struct process_attribution* total = bpf_process_attribution_map_lookup_elem(&tgid);
+static inline __always_inline void bill_process_heavy(u32 tgid, u64 start_time, u64 energy, u64 duration) {
+    struct process_key key = {.tgid = tgid, .start_time = start_time};
+    struct process_attribution* total = bpf_process_attribution_map_lookup_elem(&key);
     if (total) {
         total->duration += duration;
         total->energy += energy;
     } else {
         struct process_attribution val = {.duration = duration, .energy = energy};
-        bpf_process_attribution_map_update_elem(&tgid, &val, BPF_NOEXIST);
+        bpf_process_attribution_map_update_elem(&key, &val, BPF_NOEXIST);
     }
 }
 
-__attribute__((noinline)) int bill_process(u32 tgid, u64 energy, u64 duration) {
+__attribute__((noinline)) int bill_process(u32 tgid, u64 start_time, u64 energy, u64 duration) {
     u32 zero = 0;
     struct processes_cache* cache = bpf_processes_cache_map_lookup_elem(&zero);
     if (!cache) {
-        bill_process_heavy(tgid, energy, duration);
+        bill_process_heavy(tgid, start_time, energy, duration);
         return 0;
     }
 
@@ -131,10 +135,11 @@ __attribute__((noinline)) int bill_process(u32 tgid, u64 energy, u64 duration) {
         cache->swapper.energy += energy;
         cache->swapper.duration += duration;
         cache->swapper.tgid = 0;
+        cache->swapper.start_time = 0;
 
         // Flush swapper values to map after 1s, since it will never be evicted
         if (cache->swapper.duration >= 1000000000ULL) {
-            bill_process_heavy(0, cache->swapper.energy, cache->swapper.duration);
+            bill_process_heavy(0, 0, cache->swapper.energy, cache->swapper.duration);
             cache->swapper.energy = 0;
             cache->swapper.duration = 0;
         }
@@ -143,7 +148,7 @@ __attribute__((noinline)) int bill_process(u32 tgid, u64 energy, u64 duration) {
 
 #pragma clang loop unroll(full)
     for (int i = 0; i < MAX_PROCESSES_CACHE; i++) {
-        if (cache->entries[i].tgid == tgid) {
+        if (cache->entries[i].tgid == tgid && cache->entries[i].start_time == start_time) {
             cache->entries[i].energy += energy;
             cache->entries[i].duration += duration;
             return 0;
@@ -154,18 +159,20 @@ __attribute__((noinline)) int bill_process(u32 tgid, u64 energy, u64 duration) {
     u32 evict_idx = cache->idx & PROCESSES_CACHE_MASK;
     struct cache_entry* evict = &(cache->entries[evict_idx]);
     u32 evict_tgid = evict->tgid;
+    u64 evict_start_time = evict->start_time;
     u64 evict_energy = evict->energy;
     u64 evict_duration = evict->duration;
     cache->idx++;
 
     // Store newest entry
     evict->tgid = tgid;
+    evict->start_time = start_time;
     evict->energy = energy;
     evict->duration = duration;
 
     // Flush evicted to map
     if (evict_energy > 0 || evict_duration > 0)
-        bill_process_heavy(evict_tgid, evict_energy, evict_duration);
+        bill_process_heavy(evict_tgid, evict_start_time, evict_energy, evict_duration);
     return 0;
 }
 
@@ -286,6 +293,8 @@ DEFINE_BPF_PROG("tp_btf/sched_switch", AID_ROOT, AID_SYSTEM, btf_sched_switch)
     // Attributing by Process (kernel field 'tgid' is the Process ID)
     u32 prev_tgid = prev->tgid;
     u32 next_tgid = next->tgid;
+    u64 prev_start_time = prev->group_leader->start_time;
+    u64 next_start_time = next->group_leader->start_time;
 
     bpf_spin_lock(&target_cpu->lock);
     update_local_cpu_state(target_cpu, now);
@@ -310,23 +319,25 @@ DEFINE_BPF_PROG("tp_btf/sched_switch", AID_ROOT, AID_SYSTEM, btf_sched_switch)
     target_cpu->idle_transition_energy_uw_ns = 0;
     target_cpu->idle_transition_duration_ns = 0;
     target_cpu->current_tgid = next_tgid;
+    target_cpu->current_starttime = next_start_time;
 
     if (next_tgid != 0) {
         u8 sc = target_cpu->switch_count;
         target_cpu->last_non_idle_tgid = next_tgid;
+        target_cpu->last_non_idle_starttime = next_start_time;
         if (sc < 2) target_cpu->switch_count = sc + 1;
     }
     bpf_spin_unlock(&target_cpu->lock);
 
     if (prev_tgid == next_tgid) {
-        bill_process(prev_tgid, energy_to_prev + energy_to_next,
+        bill_process(prev_tgid, prev_start_time, energy_to_prev + energy_to_next,
                      duration_to_prev + duration_to_next);
     } else {
         // Bill to previous thread (normal or deep idle)
-        bill_process(prev_tgid, energy_to_prev, duration_to_prev);
+        bill_process(prev_tgid, prev_start_time, energy_to_prev, duration_to_prev);
 
         // Bill to next thread (idle exit attribution)
-        bill_process(next_tgid, energy_to_next, duration_to_next);
+        bill_process(next_tgid, next_start_time, energy_to_next, duration_to_next);
     }
 
     return 0;
@@ -373,6 +384,7 @@ DEFINE_BPF_PROG("tp_btf/cpu_idle", AID_ROOT, AID_SYSTEM, btf_cpu_idle)
     if (!target_cpu) return 0;
 
     u32 singleton_tgid = 0;
+    u64 singleton_starttime = 0;
     u64 energy_to_bill = 0;
     u64 duration_to_bill = 0;
     u64 exit_energy = 0;
@@ -388,9 +400,11 @@ DEFINE_BPF_PROG("tp_btf/cpu_idle", AID_ROOT, AID_SYSTEM, btf_cpu_idle)
         // Waking up: Start tracking a new active window.
         target_cpu->switch_count = 0;
         target_cpu->last_non_idle_tgid = 0;
+        target_cpu->last_non_idle_starttime = 0;
     } else {
         // Going to sleep: Finalize the idle entry and singleton billing.
         singleton_tgid = (target_cpu->switch_count == 1) ? target_cpu->last_non_idle_tgid : 0;
+        singleton_starttime = (target_cpu->switch_count == 1) ? target_cpu->last_non_idle_starttime : 0;
         energy_to_bill = target_cpu->pending_energy_uw_ns;
         duration_to_bill = target_cpu->pending_duration_ns;
         exit_energy = target_cpu->idle_transition_energy_uw_ns;
@@ -438,7 +452,7 @@ DEFINE_BPF_PROG("tp_btf/cpu_idle", AID_ROOT, AID_SYSTEM, btf_cpu_idle)
     bool policy_idle_entry = (old_active > 0 && new_policy_active == 0);
     if (policy_idle_exit || policy_idle_entry) update_rates_and_idxs_split(global_soc, now);
 
-    bill_process(singleton_tgid, energy_to_bill + exit_energy, duration_to_bill + exit_dur);
+    bill_process(singleton_tgid, singleton_starttime, energy_to_bill + exit_energy, duration_to_bill + exit_dur);
 
     return 0;
 }
