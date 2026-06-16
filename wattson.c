@@ -25,7 +25,17 @@
 
 #include <bpf_wattson.h>
 
-int bpf_strnstr(const char* s1, const char* s2, size_t len) __ksym;
+static inline int contains_dsu(const char* s1, int len) {
+#pragma clang loop unroll(full)
+    for (int i = 0; i < 30; i++) {
+        if (i >= len - 2) break;
+        if (s1[i] == '\0') break;
+        if (s1[i] == 'd' && s1[i+1] == 's' && s1[i+2] == 'u') {
+            return i;
+        }
+    }
+    return -1;
+}
 
 struct wattson_rodata_lut {
     u32 active_curves[TOTAL_LUT_ENTRIES];
@@ -476,7 +486,7 @@ DEFINE_BPF_PROG("tp_btf/devfreq_frequency", AID_ROOT, AID_SYSTEM, btf_devfreq_fr
             char devname[32];
             bpf_probe_read_kernel_str(devname, sizeof(devname), name_ptr);
 
-            if (bpf_strnstr(devname, "dsu", sizeof(devname)) < 0) return 0;
+            if (contains_dsu(devname, sizeof(devname)) < 0) return 0;
         }
         u32 dsu_idx = get_freq_idx_fast(DSU_POLICY, freq);
         u64 now = bpf_ktime_get_ns();

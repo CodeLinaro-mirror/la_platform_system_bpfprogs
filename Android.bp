@@ -143,7 +143,7 @@ libbpf_prog {
         "bpf_prog_headers",
         "libcutils_headers",
         "android_bpf_defs",
-        "vmlinux_h_6_12",
+        "vmlinux_h_6_1",
     ],
     cflags: [
         "-DUSE_VMLINUX",
