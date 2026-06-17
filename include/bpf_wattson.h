@@ -54,11 +54,11 @@ typedef unsigned long long u64;
 #define WATTSON_STATE_SHALLOW_IDLE 0
 
 // LUT strides and entries
-#define TOTAL_LUT_ENTRIES 4096
 #define FREQ_STRIDE 32
 #define CLUSTER_STRIDE (FREQ_STRIDE * FREQ_STRIDE)
 #define MAX_PROCESSES_TRACKED 4096
 #define MAX_PROCESSES_CACHE 4
+#define TOTAL_LUT_ENTRIES (MAX_POLICIES * CLUSTER_STRIDE)
 
 // Bitwise masks
 #define CPUS_MASK (MAX_CPUS - 1)
