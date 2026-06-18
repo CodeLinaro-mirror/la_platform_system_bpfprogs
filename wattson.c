@@ -138,7 +138,14 @@ static inline __always_inline void bill_process_heavy(u32 tgid, u64 start_time, 
         total->energy += energy;
     } else {
         struct process_attribution val = {.duration = duration, .energy = energy};
-        bpf_process_attribution_map_update_elem(&key, &val, BPF_NOEXIST);
+        long ret = bpf_process_attribution_map_update_elem(&key, &val, BPF_NOEXIST);
+        if (ret != 0) {
+            total = bpf_process_attribution_map_lookup_elem(&key);
+            if (total) {
+                total->duration += duration;
+                total->energy += energy;
+            }
+        }
     }
 }
 
