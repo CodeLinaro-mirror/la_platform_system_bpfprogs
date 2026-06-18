@@ -237,8 +237,6 @@ static inline __always_inline void update_rates_and_idxs_split(struct global_soc
     u32 cached_lut_idxs[MAX_POLICIES] = { [0 ... MAX_POLICIES - 1] = INVALID_IDX };
 
     snap.dsu_freq_idx = GET_IDX_FROM_PACKED(READ_ONCE(global_soc->dsu_freq_idx));
-
-    bpf_spin_lock(&global_soc->lock);
 #pragma clang loop unroll(full)
     for (int i = 0; i < MAX_CPUS; i++) snap.cpu_to_policy[i] = global_soc->cpu_to_policy[i];
 
@@ -248,7 +246,6 @@ static inline __always_inline void update_rates_and_idxs_split(struct global_soc
         snap.policies[i].active_cpus_mask = READ_ONCE(global_soc->policy_active_cpus_mask[i]);
         snap.policies[i].freq_idx = GET_IDX_FROM_PACKED(READ_ONCE(global_soc->policy_freq_idxs[i]));
     }
-    bpf_spin_unlock(&global_soc->lock);
 
     int num_cpus = (int)gWattsonLut.num_cpus_in_system;
 

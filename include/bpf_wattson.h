@@ -82,7 +82,6 @@ struct process_attribution {
 };
 
 struct global_soc_state {
-    struct bpf_spin_lock lock;
     u8 cpu_to_policy[MAX_CPUS];
     u32 policy_active_cpus_mask[MAX_POLICIES];
     void* dsu_devfreq_ptr;
