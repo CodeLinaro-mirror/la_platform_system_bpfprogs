@@ -81,7 +81,6 @@ struct policy_snapshot {
 };
 
 struct global_soc_snapshot {
-    u32 dsu_freq;
     u32 dsu_freq_idx;
     u8 cpu_to_policy[MAX_CPUS];
     struct policy_snapshot policies[MAX_POLICIES];
@@ -237,10 +236,9 @@ static inline __always_inline void update_rates_and_idxs_split(struct global_soc
     struct global_soc_snapshot snap = {};
     u32 cached_lut_idxs[MAX_POLICIES] = { [0 ... MAX_POLICIES - 1] = INVALID_IDX };
 
-    bpf_spin_lock(&global_soc->lock);
-    snap.dsu_freq = global_soc->dsu_freq;
-    snap.dsu_freq_idx = global_soc->dsu_freq_idx;
+    snap.dsu_freq_idx = GET_IDX_FROM_PACKED(READ_ONCE(global_soc->dsu_freq_idx));
 
+    bpf_spin_lock(&global_soc->lock);
 #pragma clang loop unroll(full)
     for (int i = 0; i < MAX_CPUS; i++) snap.cpu_to_policy[i] = global_soc->cpu_to_policy[i];
 
@@ -495,13 +493,10 @@ DEFINE_BPF_PROG("tp_btf/devfreq_frequency", AID_ROOT, AID_SYSTEM, btf_devfreq_fr
 
             if (contains_dsu(devname, sizeof(devname)) < 0) return 0;
         }
-        u32 dsu_idx = get_freq_idx_fast(DSU_POLICY_IDX, freq);
         u64 now = bpf_ktime_get_ns();
-        bpf_spin_lock(&global_soc->lock);
-        global_soc->dsu_freq = freq;
-        global_soc->dsu_freq_idx = dsu_idx;
+        u32 dsu_idx = get_freq_idx_fast(DSU_POLICY_IDX, freq);
+        WRITE_ONCE(global_soc->dsu_freq_idx, PACKED_FREQ_AND_IDX(freq, dsu_idx));
         global_soc->dsu_devfreq_ptr = df;
-        bpf_spin_unlock(&global_soc->lock);
 
         update_rates_and_idxs_split(global_soc, now);
     }
