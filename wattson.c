@@ -77,7 +77,7 @@ struct cpu_state {
 struct policy_snapshot {
     u32 freq_idx;
     u32 fmin_freq;
-    u8 active_cpus;
+    u32 active_cpus_mask;
 };
 
 struct global_soc_snapshot {
@@ -219,7 +219,7 @@ static inline __always_inline u32 get_lut_idx(struct global_soc_snapshot* soc, u
             dep_idx = soc->dsu_freq_idx;
         } else {
             u32 safe_dep = (u32)dep_source & POLICY_MASK;
-            dep_idx = (soc->policies[safe_dep].active_cpus == 0) ? 0
+            dep_idx = (soc->policies[safe_dep].active_cpus_mask == 0) ? 0
                                                                  : soc->policies[safe_dep].freq_idx;
         }
     }
@@ -244,8 +244,8 @@ static inline __always_inline void update_rates_and_idxs_split(struct global_soc
 
 #pragma clang loop unroll(full)
     for (int i = 0; i < MAX_POLICIES; i++) {
-        snap.policies[i].active_cpus = global_soc->policy_active_cpus[i];
         snap.policies[i].fmin_freq = global_soc->fmin_freqs[i];
+        snap.policies[i].active_cpus_mask = READ_ONCE(global_soc->policy_active_cpus_mask[i]);
         snap.policies[i].freq_idx = GET_IDX_FROM_PACKED(READ_ONCE(global_soc->policy_freq_idxs[i]));
     }
     bpf_spin_unlock(&global_soc->lock);
@@ -450,21 +450,18 @@ DEFINE_BPF_PROG("tp_btf/cpu_idle", AID_ROOT, AID_SYSTEM, btf_cpu_idle)
     target_cpu->current_power_rate_uw = new_rate;
     bpf_spin_unlock(&target_cpu->lock);
 
-    // Update global active CPUs count under global lock
     u32 policy = global_soc->cpu_to_policy[cpu & CPUS_MASK] & POLICY_MASK;
-
-    bpf_spin_lock(&global_soc->lock);
-    u32 old_active = global_soc->policy_active_cpus[policy];
+    bool policy_idle_exit = false, policy_idle_entry = false;
+    u32 mask = 1 << cpu;
     if (prev_state != WATTSON_STATE_ACTIVE && state == WATTSON_STATE_ACTIVE) {
-        global_soc->policy_active_cpus[policy]++;
+        // True only if we were the first CPU to wake up (0 -> non-zero)
+        policy_idle_exit = (__sync_fetch_and_or(&global_soc->policy_active_cpus_mask[policy], mask) == 0);
     } else if (prev_state == WATTSON_STATE_ACTIVE && state != WATTSON_STATE_ACTIVE) {
-        if (global_soc->policy_active_cpus[policy] > 0) global_soc->policy_active_cpus[policy]--;
+        // True only if we are last CPU to go idle
+        u32 old_mask = __sync_fetch_and_and(&global_soc->policy_active_cpus_mask[policy], ~mask);
+        policy_idle_entry = (old_mask == mask);
     }
-    u32 new_policy_active = global_soc->policy_active_cpus[policy];
-    bpf_spin_unlock(&global_soc->lock);
 
-    bool policy_idle_exit = (old_active == 0 && new_policy_active > 0);
-    bool policy_idle_entry = (old_active > 0 && new_policy_active == 0);
     if (policy_idle_exit || policy_idle_entry) update_rates_and_idxs_split(global_soc, now);
 
     bill_process(singleton_tgid, singleton_starttime, energy_to_bill + exit_energy, duration_to_bill + exit_dur);

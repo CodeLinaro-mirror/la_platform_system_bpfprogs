@@ -147,6 +147,7 @@ libbpf_prog {
     ],
     cflags: [
         "-DUSE_VMLINUX",
+        "-mcpu=v3",
     ],
     relative_install_path: "wattson",
     arch: {
