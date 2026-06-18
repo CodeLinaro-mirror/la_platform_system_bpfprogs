@@ -143,6 +143,8 @@ static inline __always_inline void bill_process_heavy(u32 tgid, u64 start_time, 
 }
 
 __attribute__((noinline)) int bill_process(u32 tgid, u64 start_time, u64 energy, u64 duration) {
+    if (energy == 0 && duration == 0) return 0;
+
     u32 zero = 0;
     struct processes_cache* cache = bpf_processes_cache_map_lookup_elem(&zero);
     if (!cache) {
