@@ -81,7 +81,6 @@ struct policy_snapshot {
 
 struct global_soc_snapshot {
     u32 dsu_freq_idx;
-    u8 cpu_to_policy[MAX_CPUS];
     struct policy_snapshot policies[MAX_POLICIES];
 };
 
@@ -246,9 +245,6 @@ static inline __always_inline void update_rates_and_idxs_split(struct global_soc
 
     snap.dsu_freq_idx = GET_IDX_FROM_PACKED(READ_ONCE(global_soc->dsu_freq_idx));
 #pragma clang loop unroll(full)
-    for (int i = 0; i < MAX_CPUS; i++) snap.cpu_to_policy[i] = global_soc->cpu_to_policy[i];
-
-#pragma clang loop unroll(full)
     for (int i = 0; i < MAX_POLICIES; i++) {
         snap.policies[i].active_cpus_mask = READ_ONCE(global_soc->policy_active_cpus_mask[i]);
         snap.policies[i].freq_idx = GET_IDX_FROM_PACKED(READ_ONCE(global_soc->policy_freq_idxs[i]));
@@ -257,7 +253,7 @@ static inline __always_inline void update_rates_and_idxs_split(struct global_soc
     int num_cpus = (int)gWattsonLut.num_cpus_in_system;
 
     for (int i = 0; i < MAX_CPUS && i < num_cpus; i++) {
-        u32 policy = snap.cpu_to_policy[i] & CPUS_MASK;
+        u32 policy = global_soc->cpu_to_policy[i] & CPUS_MASK;
         u32 lut_idx = 0;
 
         if (policy < MAX_POLICIES) {
