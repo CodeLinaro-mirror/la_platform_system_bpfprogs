@@ -25,6 +25,16 @@
 
 #include <bpf_wattson.h>
 
+#ifndef UINT32_MAX
+#define UINT32_MAX 0xFFFFFFFFU
+#endif
+
+#define READ_ONCE(x) (*(volatile typeof(x) *)&(x))
+#define WRITE_ONCE(x, val) (*(volatile typeof(x) *)&(x) = (val))
+#define PACKED_FREQ_AND_IDX(freq, idx) (((u64)(idx) & UINT32_MAX) << 32 | (freq & UINT32_MAX))
+#define GET_FREQ_FROM_PACKED(freq_idx) (freq_idx & UINT32_MAX)
+#define GET_IDX_FROM_PACKED(freq_idx) ((freq_idx >> 32) & UINT32_MAX)
+
 static inline int contains_dsu(const char* s1, int len) {
 #pragma clang loop unroll(full)
     for (int i = 0; i < 30; i++) {
@@ -65,7 +75,6 @@ struct cpu_state {
 } __attribute__((aligned(64)));
 
 struct policy_snapshot {
-    u32 freq;
     u32 freq_idx;
     u32 fmin_freq;
     u8 active_cpus;
@@ -238,9 +247,8 @@ static inline __always_inline void update_rates_and_idxs_split(struct global_soc
 #pragma clang loop unroll(full)
     for (int i = 0; i < MAX_POLICIES; i++) {
         snap.policies[i].active_cpus = global_soc->policy_active_cpus[i];
-        snap.policies[i].freq = global_soc->policy_freqs[i];
         snap.policies[i].fmin_freq = global_soc->fmin_freqs[i];
-        snap.policies[i].freq_idx = global_soc->policy_freq_idxs[i];
+        snap.policies[i].freq_idx = GET_IDX_FROM_PACKED(READ_ONCE(global_soc->policy_freq_idxs[i]));
     }
     bpf_spin_unlock(&global_soc->lock);
 
@@ -365,15 +373,12 @@ DEFINE_BPF_PROG("tp_btf/cpu_frequency", AID_ROOT, AID_SYSTEM, btf_cpu_frequency)
     if (!global_soc || !global_soc->initialized) return 0;
 
     u32 policy = global_soc->cpu_to_policy[cpu & CPUS_MASK] & POLICY_MASK;
-    u32 freq_idx = get_freq_idx_fast(policy, freq_khz);
 
     // Other CPUs in cluster may have already updated freq, so quick exit
-    if (global_soc->policy_freqs[policy] == freq_khz) return 0;
+    if (GET_FREQ_FROM_PACKED(READ_ONCE(global_soc->policy_freq_idxs[policy])) == freq_khz) return 0;
 
-    bpf_spin_lock(&global_soc->lock);
-    global_soc->policy_freqs[policy] = freq_khz;
-    global_soc->policy_freq_idxs[policy] = freq_idx;
-    bpf_spin_unlock(&global_soc->lock);
+    u32 freq_idx = get_freq_idx_fast(policy, freq_khz);
+    WRITE_ONCE(global_soc->policy_freq_idxs[policy], PACKED_FREQ_AND_IDX(freq_khz, freq_idx));
 
     u64 now = bpf_ktime_get_ns();
     update_rates_and_idxs_split(global_soc, now);
