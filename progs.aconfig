@@ -21,3 +21,10 @@ flag {
     description: "Gates loading and using BPF wakeup sources iterator instead of sysfs"
     bug: "206136100"
 }
+
+flag {
+    name: "wattson_on_device"
+    namespace: "android_kernel"
+    description: "Gates loading and using Wattson on-device power modeling BPF program"
+    bug: "521931095"
+}

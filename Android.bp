@@ -135,3 +135,31 @@ libbpf_prog {
         },
     },
 }
+
+libbpf_prog {
+    name: "wattson.bpf",
+    srcs: ["wattson.c"],
+    header_libs: [
+        "bpf_prog_headers",
+        "libcutils_headers",
+        "android_bpf_defs",
+        "vmlinux_h_6_12",
+    ],
+    cflags: [
+        "-DUSE_VMLINUX",
+    ],
+    relative_install_path: "wattson",
+    arch: {
+        riscv64: {
+            enabled: false,
+        },
+        x86_64: {
+            enabled: false,
+        },
+    },
+}
+
+filegroup {
+    name: "bpf_wattson_header",
+    srcs: ["include/bpf_wattson.h"],
+}
