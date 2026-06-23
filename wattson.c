@@ -65,9 +65,23 @@ struct global_soc_snapshot {
     struct policy_snapshot policies[MAX_POLICIES];
 };
 
+struct cache_entry {
+    u32 tgid;
+    u64 energy;
+    u64 duration;
+};
+
+struct processes_cache {
+    struct cache_entry swapper;
+    struct cache_entry entries[MAX_PROCESSES_CACHE];
+    u32 idx;
+};
+
 volatile const struct wattson_rodata_lut gWattsonLut = {
         .active_curves = {[0] = 0xDEADBEEF}};  // Populated by BpfLoader
 
+DEFINE_BPF_MAP_GRW(processes_cache_map, PERCPU_ARRAY, uint32_t, struct processes_cache, 1,
+        AID_SYSTEM)
 DEFINE_BPF_MAP_GRW(global_soc_map, ARRAY, uint32_t, struct global_soc_state, 1, AID_SYSTEM)
 DEFINE_BPF_MAP_GRW(cpu_state_map, ARRAY, uint32_t, struct cpu_state, MAX_CPUS, AID_SYSTEM)
 DEFINE_BPF_MAP_GRW(process_attribution_map, LRU_PERCPU_HASH, uint32_t, struct process_attribution,
@@ -94,7 +108,7 @@ static inline __always_inline void update_local_cpu_state(struct cpu_state* targ
     target_cpu->last_update_ts = now;
 }
 
-static inline __always_inline void bill_process(u32 tgid, u64 energy, u64 duration) {
+static inline __always_inline void bill_process_heavy(u32 tgid, u64 energy, u64 duration) {
     struct process_attribution* total = bpf_process_attribution_map_lookup_elem(&tgid);
     if (total) {
         total->duration += duration;
@@ -103,6 +117,56 @@ static inline __always_inline void bill_process(u32 tgid, u64 energy, u64 durati
         struct process_attribution val = {.duration = duration, .energy = energy};
         bpf_process_attribution_map_update_elem(&tgid, &val, BPF_NOEXIST);
     }
+}
+
+__attribute__((noinline)) int bill_process(u32 tgid, u64 energy, u64 duration) {
+    u32 zero = 0;
+    struct processes_cache* cache = bpf_processes_cache_map_lookup_elem(&zero);
+    if (!cache) {
+        bill_process_heavy(tgid, energy, duration);
+        return 0;
+    }
+
+    if (tgid == 0) {
+        cache->swapper.energy += energy;
+        cache->swapper.duration += duration;
+        cache->swapper.tgid = 0;
+
+        // Flush swapper values to map after 1s, since it will never be evicted
+        if (cache->swapper.duration >= 1000000000ULL) {
+            bill_process_heavy(0, cache->swapper.energy, cache->swapper.duration);
+            cache->swapper.energy = 0;
+            cache->swapper.duration = 0;
+        }
+        return 0;
+    }
+
+#pragma clang loop unroll(full)
+    for (int i = 0; i < MAX_PROCESSES_CACHE; i++) {
+        if (cache->entries[i].tgid == tgid) {
+            cache->entries[i].energy += energy;
+            cache->entries[i].duration += duration;
+            return 0;
+        }
+    }
+
+    // Evict oldest entry
+    u32 evict_idx = cache->idx & PROCESSES_CACHE_MASK;
+    struct cache_entry* evict = &(cache->entries[evict_idx]);
+    u32 evict_tgid = evict->tgid;
+    u64 evict_energy = evict->energy;
+    u64 evict_duration = evict->duration;
+    cache->idx++;
+
+    // Store newest entry
+    evict->tgid = tgid;
+    evict->energy = energy;
+    evict->duration = duration;
+
+    // Flush evicted to map
+    if (evict_energy > 0 || evict_duration > 0)
+        bill_process_heavy(evict_tgid, evict_energy, evict_duration);
+    return 0;
 }
 
 static inline __always_inline u32 get_freq_idx_fast(u32 policy, u32 freq) {
@@ -388,23 +452,28 @@ DEFINE_BPF_PROG("tp_btf/devfreq_frequency", AID_ROOT, AID_SYSTEM, btf_devfreq_fr
     void* df = (void*)args[0];
     u32 freq = (u32)args[1];
 
-    const char* name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.init_name);
-    if (!name_ptr) name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.kobj.name);
-    if (!name_ptr) return 0;
+    if (global_soc->dsu_devfreq_ptr == df || global_soc->dsu_devfreq_ptr == NULL) {
+        if (global_soc->dsu_devfreq_ptr == NULL) {
+            // Slow Path (Runs only on boot / first DSU event):
+            const char* name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.init_name);
+            if (!name_ptr) name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.kobj.name);
+            if (!name_ptr) return 0;
 
-    char devname[32];
-    bpf_probe_read_kernel_str(devname, sizeof(devname), name_ptr);
+            char devname[32];
+            bpf_probe_read_kernel_str(devname, sizeof(devname), name_ptr);
 
-    if (bpf_strnstr(devname, "dsu", sizeof(devname)) < 0) return 0;
+            if (bpf_strnstr(devname, "dsu", sizeof(devname)) < 0) return 0;
+        }
+        u32 dsu_idx = get_freq_idx_fast(DSU_POLICY, freq);
+        u64 now = bpf_ktime_get_ns();
+        bpf_spin_lock(&global_soc->lock);
+        global_soc->dsu_freq = freq;
+        global_soc->dsu_freq_idx = dsu_idx;
+        global_soc->dsu_devfreq_ptr = df;
+        bpf_spin_unlock(&global_soc->lock);
 
-    u32 dsu_idx = get_freq_idx_fast(DSU_POLICY, freq);
-    u64 now = bpf_ktime_get_ns();
-    bpf_spin_lock(&global_soc->lock);
-    global_soc->dsu_freq = freq;
-    global_soc->dsu_freq_idx = dsu_idx;
-    bpf_spin_unlock(&global_soc->lock);
-
-    update_rates_and_idxs_split(global_soc, now);
+        update_rates_and_idxs_split(global_soc, now);
+    }
 
     return 0;
 }
