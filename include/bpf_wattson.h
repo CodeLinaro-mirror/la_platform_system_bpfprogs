@@ -85,7 +85,6 @@ struct global_soc_state {
     u8 cpu_to_policy[MAX_CPUS];
     u32 policy_active_cpus_mask[MAX_POLICIES];
     void* dsu_devfreq_ptr;
-    u32 fmin_freqs[MAX_POLICIES];
     u64 policy_freq_idxs[MAX_POLICIES];
     u64 dsu_freq_idx;
     u8 initialized;

@@ -76,7 +76,6 @@ struct cpu_state {
 
 struct policy_snapshot {
     u32 freq_idx;
-    u32 fmin_freq;
     u32 active_cpus_mask;
 };
 
@@ -251,7 +250,6 @@ static inline __always_inline void update_rates_and_idxs_split(struct global_soc
 
 #pragma clang loop unroll(full)
     for (int i = 0; i < MAX_POLICIES; i++) {
-        snap.policies[i].fmin_freq = global_soc->fmin_freqs[i];
         snap.policies[i].active_cpus_mask = READ_ONCE(global_soc->policy_active_cpus_mask[i]);
         snap.policies[i].freq_idx = GET_IDX_FROM_PACKED(READ_ONCE(global_soc->policy_freq_idxs[i]));
     }
