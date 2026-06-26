@@ -43,9 +43,8 @@ typedef unsigned long long u64;
 #endif
 
 // Hardware/Architecture
-#define MAX_CPUS 8
-#define MAX_POLICIES MAX_CPUS
-#define DSU_POLICY (MAX_CPUS + 1)
+#define MAX_CPUS 16
+#define MAX_POLICIES 4
 #define DSU_CSV_POLICY 255
 
 // Sentinel and states
@@ -55,11 +54,11 @@ typedef unsigned long long u64;
 #define WATTSON_STATE_SHALLOW_IDLE 0
 
 // LUT strides and entries
-#define TOTAL_LUT_ENTRIES 4096
 #define FREQ_STRIDE 32
 #define CLUSTER_STRIDE (FREQ_STRIDE * FREQ_STRIDE)
 #define MAX_PROCESSES_TRACKED 4096
 #define MAX_PROCESSES_CACHE 4
+#define TOTAL_LUT_ENTRIES (MAX_POLICIES * CLUSTER_STRIDE)
 
 // Bitwise masks
 #define CPUS_MASK (MAX_CPUS - 1)
@@ -69,7 +68,13 @@ typedef unsigned long long u64;
 #define PROCESSES_CACHE_MASK (MAX_PROCESSES_CACHE - 1)
 
 #define MAX_FREQS_PER_POLICY 32
-#define MAX_POLICY_IDS 10
+#define MAX_POLICY_IDS (MAX_POLICIES + 1)
+#define DSU_POLICY_IDX MAX_POLICIES
+
+struct process_key {
+    u32 tgid;
+    u64 start_time;
+};
 
 struct process_attribution {
     u64 duration;
@@ -77,15 +82,11 @@ struct process_attribution {
 };
 
 struct global_soc_state {
-    struct bpf_spin_lock lock;
-    u32 dsu_freq;
     u8 cpu_to_policy[MAX_CPUS];
-    u8 policy_active_cpus[MAX_CPUS];
+    u32 policy_active_cpus_mask[MAX_POLICIES];
     void* dsu_devfreq_ptr;
-    u32 policy_freqs[MAX_CPUS];
-    u32 fmin_freqs[MAX_CPUS];
-    u32 policy_freq_idxs[MAX_CPUS];
-    u32 dsu_freq_idx;
+    u64 policy_freq_idxs[MAX_POLICIES];
+    u64 dsu_freq_idx;
     u8 initialized;
 };
 
