@@ -16,17 +16,25 @@
 
 #pragma once
 
+#ifndef __bpf__
+#ifdef __cplusplus
+#include <cstdint>
+#else
+#include <stdint.h>
+#endif
+#endif
+
 #define WAKEUP_NAME_LEN 128
 
 struct wakeup_event_t {
-        unsigned long active_count;
-        long long active_time_ns;
-        unsigned long event_count;
-        unsigned long expire_count;
-        long long last_time_ns;
-        long long max_time_ns;
-        long long prevent_sleep_time_ns;
-        long long total_time_ns;
-        unsigned long wakeup_count;
+        uint64_t active_count;
+        int64_t active_time_ns;
+        uint64_t event_count;
+        uint64_t expire_count;
+        int64_t last_time_ns;
+        int64_t max_time_ns;
+        int64_t prevent_sleep_time_ns;
+        int64_t total_time_ns;
+        uint64_t wakeup_count;
         char name[WAKEUP_NAME_LEN];
 };
