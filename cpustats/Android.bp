@@ -1,0 +1,44 @@
+package {
+    default_applicable_licenses: ["system_bpfprogs_license"],
+}
+
+cc_test {
+    name: "bpf_cpustats_test",
+    srcs: ["CpuStatsBpfTest.cpp"],
+    shared_libs: [
+        "libbase",
+        "libbpf_minimal",
+        "libbpf_android",
+        "libutils",
+        "liblog",
+    ],
+    header_libs: [
+        "bpf_prog_headers",
+    ],
+    static_libs: [
+        "cpustats_flags_c_lib",
+    ],
+    require_root: true,
+    test_suites: ["device-tests"],
+    required: ["cpustats.bpf"],
+}
+
+libbpf_prog {
+    name: "cpustats.bpf",
+    srcs: ["cpustats.c"],
+    header_libs: [
+        "bpf_prog_headers",
+        "libcutils_headers",
+        "android_bpf_defs",
+        "vmlinux_h_5_15",
+    ],
+    cflags: [
+        "-DUSE_VMLINUX",
+    ],
+    relative_install_path: "cpustats",
+    arch: {
+        riscv64: {
+            enabled: false,
+        },
+    },
+}
