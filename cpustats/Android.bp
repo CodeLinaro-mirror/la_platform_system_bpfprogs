@@ -23,6 +23,27 @@ cc_test {
     required: ["cpustats.bpf"],
 }
 
+cc_test {
+    name: "bpf_cpustats_ringbuf_e2e_test",
+    srcs: ["CpuStatsRingbufE2eTest.cpp"],
+    shared_libs: [
+        "libbase",
+        "libbpf_minimal",
+        "libbpf_android",
+        "libutils",
+        "liblog",
+    ],
+    header_libs: [
+        "bpf_prog_headers",
+    ],
+    static_libs: [
+        "cpustats_flags_c_lib",
+    ],
+    require_root: true,
+    test_suites: ["device-tests"],
+    required: ["cpustats.bpf"],
+}
+
 libbpf_prog {
     name: "cpustats.bpf",
     srcs: ["cpustats.c"],
