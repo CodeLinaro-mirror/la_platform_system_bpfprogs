@@ -475,11 +475,11 @@ DEFINE_BPF_PROG("tp_btf/devfreq_frequency", AID_ROOT, AID_SYSTEM, btf_devfreq_fr
     struct global_soc_state* global_soc = bpf_global_soc_map_lookup_elem(&zero);
     if (!global_soc || !global_soc->initialized) return 0;
 
-    void* df = (void*)args[0];
+    u64 df = args[0];
     u32 freq = (u32)args[1];
 
-    if (global_soc->dsu_devfreq_ptr == df || global_soc->dsu_devfreq_ptr == NULL) {
-        if (global_soc->dsu_devfreq_ptr == NULL) {
+    if (global_soc->dsu_devfreq_ptr == df || global_soc->dsu_devfreq_ptr == 0) {
+        if (global_soc->dsu_devfreq_ptr == 0) {
             // Slow Path (Runs only on boot / first DSU event):
             const char* name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.init_name);
             if (!name_ptr) name_ptr = BPF_CORE_READ((struct devfreq*)df, dev.kobj.name);
