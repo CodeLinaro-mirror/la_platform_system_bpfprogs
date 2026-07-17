@@ -102,14 +102,18 @@ static __always_inline void submit_to_ringbuf(void* inner_map, void* event) {
 }
 
 static __always_inline void populate_task_info(struct cpu_stat_task_info* info,
-                                               struct task_struct* task) {
+                                               struct task_struct* task, bool is_free) {
     info->pid = task->pid;
     info->tgid = task->tgid;
-    const struct cred* cred = task->cred;
-    if (cred) {
-        info->uid = cred->uid.val;
-    } else {
+    if (is_free) {
         info->uid = 0;
+    } else {
+        const struct cred* cred = task->cred;
+        if (cred) {
+            info->uid = cred->uid.val;
+        } else {
+            info->uid = 0;
+        }
     }
 }
 
@@ -137,7 +141,7 @@ int BPF_PROG(bpf_prog_sched_switch_arm64, __attribute__((unused)) bool preempt,
     event->header.cpu_id = cpu_id;
     event->header.timestamp_ns = bpf_ktime_get_ns();
 
-    populate_task_info(&event->prev_task_info, prev);
+    populate_task_info(&event->prev_task_info, prev, false);
     event->next_pid = next->pid;
 
     submit_to_ringbuf(inner_map, event);
@@ -201,7 +205,7 @@ int BPF_PROG(bpf_prog_sched_switch_x86, __attribute__((unused)) bool preempt,
         event->cycle_count = 0;
     }
 
-    populate_task_info(&event->prev_task_info, prev);
+    populate_task_info(&event->prev_task_info, prev, false);
     event->next_pid = next->pid;
 
     submit_to_ringbuf(inner_map, event);
@@ -230,7 +234,7 @@ int BPF_PROG(bpf_prog_sched_process_free, struct task_struct* p) {
     event->header.cpu_id = cpu_id;
     event->header.timestamp_ns = bpf_ktime_get_ns();
 
-    populate_task_info(&event->task_info, p);
+    populate_task_info(&event->task_info, p, true);
 
     submit_to_ringbuf(inner_map, event);
     return 0;
