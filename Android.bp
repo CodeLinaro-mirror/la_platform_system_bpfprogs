@@ -164,3 +164,26 @@ filegroup {
     name: "bpf_wattson_header",
     srcs: ["include/bpf_wattson.h"],
 }
+
+filegroup {
+    name: "bpf_headers_to_check",
+    srcs: [
+        "include/*.h",
+        "locks/include/locks/*.h",
+    ],
+}
+
+python_test_host {
+    name: "check_bpf_types_test",
+    main: "tools/check_bpf_types_test.py",
+    srcs: [
+        "tools/check_bpf_types_test.py",
+    ],
+    data: [
+        ":bpf_headers_to_check",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+    test_suites: ["general-tests"],
+}
