@@ -1,4 +1,5 @@
 #include <android-base/logging.h>
+#include <android-base/properties.h>
 #include <android-base/unique_fd.h>
 #include <bpf/BpfMap.h>
 #include <bpf/BpfUtils.h>
@@ -26,6 +27,9 @@ class CpuStatsBpfTest : public ::testing::Test {
         if (!com::android::os::cpustats::cpu_stats_migration_infra_enabled()) {
             GTEST_SKIP() << "cpu_stats_migration_infra_enabled is disabled";
         }
+        android::base::SetProperty("ctl.stop", "cpustatsd");
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
         cpu_set_t cpuset;
         CPU_ZERO(&cpuset);
         CPU_SET(0, &cpuset);
@@ -62,6 +66,7 @@ class CpuStatsBpfTest : public ::testing::Test {
             int key = 0;
             mEnabledMap.writeValue(key, mOriginalEnabledValue, BPF_ANY);
         }
+        android::base::SetProperty("ctl.start", "cpustatsd");
     }
 
     int getInnerMapFd() {
