@@ -200,8 +200,19 @@ python_test_host {
 phony {
     name: "kernel_telemetry_bpfs",
     required: [
+        "directReclaim.bpf",
         "kswapdLatency.bpf",
     ],
+}
+
+libbpf_prog {
+    name: "directReclaim.bpf",
+    srcs: ["directReclaim.c"],
+    header_libs: [
+        "android_bpf_defs",
+        "bpf_prog_headers",
+    ],
+    relative_install_path: "kernelstats",
 }
 
 libbpf_prog {
