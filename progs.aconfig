@@ -28,3 +28,10 @@ flag {
     description: "Gates loading and using Wattson on-device power modeling BPF program"
     bug: "521931095"
 }
+
+flag {
+    name: "load_kernel_telemetry_bpf"
+    namespace: "kernel_memory_management"
+    description: "Gates loading kernelstats telemetry BPF programs on boot"
+    bug: "521935448"
+}

@@ -70,11 +70,20 @@ rust_aconfig_library {
 java_aconfig_library {
     name: "android.bpfprogs.flags-aconfig-java",
     aconfig_declarations: "android_bpfprogs_flags",
+    defaults: ["framework-minus-apex-aconfig-java-defaults"],
+}
+
+java_aconfig_library {
+    name: "android.bpfprogs.flags-aconfig-java-host",
+    aconfig_declarations: "android_bpfprogs_flags",
+    host_supported: true,
+    mode: "test",
 }
 
 cc_aconfig_library {
     name: "android.bpfprogs.flags-aconfig-cpp",
     aconfig_declarations: "android_bpfprogs_flags",
+    mode: "test",
 }
 
 libbpf_prog {
@@ -186,4 +195,21 @@ python_test_host {
         unit_test: true,
     },
     test_suites: ["general-tests"],
+}
+
+phony {
+    name: "kernel_telemetry_bpfs",
+    required: [
+        "kswapdLatency.bpf",
+    ],
+}
+
+libbpf_prog {
+    name: "kswapdLatency.bpf",
+    srcs: ["kswapdLatency.c"],
+    header_libs: [
+        "android_bpf_defs",
+        "bpf_prog_headers",
+    ],
+    relative_install_path: "kernelstats",
 }
